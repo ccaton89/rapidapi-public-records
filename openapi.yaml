@@ -1,0 +1,605 @@
+openapi: 3.0.3
+info:
+  title: US Public Business Records API
+  version: 1.0.0
+  description: |
+    Clean, live JSON from official US government open-data portals - built for lead generation,
+    sales prospecting, market research and B2B list building.
+
+    - **Texas bars & restaurants**: monthly alcohol sales per TABC permit (Texas Comptroller).
+    - **NYC restaurants**: health inspections with phone numbers, grades and violations (NYC DOHMH).
+    - **NY tobacco & vape retailers**: every registered retail dealer in New York State (NYS Tax).
+    - **NY retail food stores**: licensed grocery/convenience/food stores with square footage (NYS Ag & Markets).
+    - **NY lottery retailers**: stores ranked by draw-game sales over the last 30 days (NYS Gaming Commission).
+
+    Every response uses the same envelope: `{ count, source, data }`. Data is pulled live from the official
+    source (cached up to 10 minutes). `limit` defaults to 25, max 250 per request.
+  contact:
+    name: Christopher Caton
+  license:
+    name: Proprietary - API access via RapidAPI subscription
+    url: https://rapidapi.com/terms
+servers:
+  - url: https://YOUR-APP.onrender.com
+    description: Replace with your deployed base URL (Render / Railway / Fly.io)
+security:
+  - RapidAPIKey: []
+tags:
+  - name: Texas
+    description: Texas statewide public business records
+  - name: New York City
+    description: New York City public business records
+  - name: New York State
+    description: New York State public business records
+  - name: System
+    description: Service status
+paths:
+  /health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Health check and endpoint list
+      security: []
+      responses:
+        '200':
+          description: Service is up
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                endpoints:
+                  - path: /v1/texas-bars
+                    summary: Texas bar & restaurant monthly alcohol sales (TABC Mixed Beverage Gross Receipts)
+                    params: [city, zip, minReceipts, limit]
+        '405':
+          description: Method not allowed - use GET
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+  /v1/texas-bars:
+    get:
+      tags: [Texas]
+      operationId: getTexasBars
+      summary: Texas bar & restaurant monthly alcohol sales
+      description: |
+        Monthly mixed-beverage gross receipts (liquor, wine, beer, cover charges) for every TABC-permitted
+        bar and restaurant in Texas, newest reporting period first, then highest revenue. Zero-receipt rows are excluded.
+        Source - data.texas.gov dataset naix-2893.
+      parameters:
+        - name: city
+          in: query
+          description: Location city (case-insensitive exact match), e.g. Austin
+          schema: { type: string, maxLength: 80, example: Austin }
+        - name: zip
+          in: query
+          description: 5-digit location ZIP code
+          schema: { type: string, pattern: '^[0-9]{5}$', example: '78701' }
+        - name: minReceipts
+          in: query
+          description: Minimum total monthly receipts in USD
+          schema: { type: number, minimum: 0, example: 50000 }
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Matching records
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/TexasBar' }
+              example:
+                count: 1
+                source:
+                  name: Texas Comptroller - Mixed Beverage Gross Receipts
+                  url: https://data.texas.gov/dataset/Mixed-Beverage-Gross-Receipts/naix-2893
+                  dataset: data.texas.gov/naix-2893
+                data:
+                  - locationName: ABA AUSTIN
+                    taxpayerName: ABA AUSTIN LLC
+                    tabcPermitNumber: MB1081555
+                    reportingPeriodEnd: '2026-11-30'
+                    totalReceipts: 450493
+                    liquorReceipts: 302339
+                    wineReceipts: 128284
+                    beerReceipts: 19870
+                    coverChargeReceipts: 0
+                    locationAddress: 1011 S CONGRESS AVE STE 180
+                    locationCity: AUSTIN
+                    locationState: TX
+                    locationZip: '78704'
+                    locationCounty: Travis
+                    insideCityLimits: true
+                    locationOpenedDate: '2020-02-21'
+                    taxpayerNumber: '32071007697'
+                    locationNumber: '1'
+                    taxpayerAddress: 5419 N SHERIDAN RD
+                    taxpayerCity: CHICAGO
+                    taxpayerState: IL
+                    taxpayerZip: '60640'
+                    source: data.texas.gov/naix-2893
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/nyc-restaurants:
+    get:
+      tags: [New York City]
+      operationId: getNycRestaurants
+      summary: NYC restaurant inspections with phone numbers and grades
+      description: |
+        One record per NYC restaurant inspection (all violations merged), newest inspections first, including
+        phone number, cuisine, address, score, letter grade and the full violation list.
+        Source - data.cityofnewyork.us dataset 43nn-pn8j.
+      parameters:
+        - name: borough
+          in: query
+          schema: { type: string, enum: [Manhattan, Brooklyn, Queens, Bronx, Staten Island], example: Brooklyn }
+        - name: zip
+          in: query
+          description: 5-digit ZIP code
+          schema: { type: string, pattern: '^[0-9]{5}$', example: '10001' }
+        - name: cuisine
+          in: query
+          description: Cuisine contains this text (case-insensitive), e.g. Pizza, Chinese, Coffee
+          schema: { type: string, maxLength: 60, example: Pizza }
+        - name: grade
+          in: query
+          description: Letter grade (A, B, C; N = not yet graded, P/Z = grade pending)
+          schema: { type: string, enum: [A, B, C, N, P, Z], example: A }
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Matching inspections
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/NycRestaurant' }
+              example:
+                count: 1
+                source:
+                  name: NYC Department of Health - Restaurant Inspection Results
+                  url: https://data.cityofnewyork.us/Health/DOHMH-New-York-City-Restaurant-Inspection-Results/43nn-pn8j
+                  dataset: data.cityofnewyork.us/43nn-pn8j
+                data:
+                  - restaurantName: $1.50 HOT PIZZA
+                    camis: '50163377'
+                    phone: (347) 592-0647
+                    cuisine: Pizza
+                    borough: Brooklyn
+                    address: 1751 FULTON STREET
+                    zipCode: '11233'
+                    inspectionDate: '2026-12-04'
+                    notYetInspected: false
+                    inspectionType: Cycle Inspection / Re-inspection
+                    action: Violations were cited in the following area(s).
+                    score: 11
+                    grade: A
+                    gradeDate: '2026-12-04'
+                    criticalViolationCount: 1
+                    violationCount: 1
+                    violations:
+                      - code: 08A
+                        description: Establishment is not free of harborage or conditions conducive to rodents, insects or other pests.
+                        critical: false
+                    latitude: 40.67928302117
+                    longitude: -73.92923809585
+                    bbl: '3016910012'
+                    bin: '3325182'
+                    communityBoard: '303'
+                    councilDistrict: '36'
+                    recordDate: '2026-12-11'
+                    source: data.cityofnewyork.us/43nn-pn8j
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/ny-tobacco-vape:
+    get:
+      tags: [New York State]
+      operationId: getNyTobaccoVape
+      summary: New York registered cigarette, tobacco & vape retailers
+      description: |
+        One record per New York retail location registered to sell cigarettes/tobacco and/or vapor products,
+        with suspension status and coordinates. Source - data.ny.gov dataset 55xf-9jat.
+      parameters:
+        - name: city
+          in: query
+          description: City (case-insensitive exact match), e.g. Buffalo
+          schema: { type: string, maxLength: 80, example: Buffalo }
+        - name: zipPrefix
+          in: query
+          description: ZIP code prefix, 1-5 digits (e.g. 142 = Buffalo area)
+          schema: { type: string, pattern: '^[0-9]{1,5}$', example: '142' }
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Matching retailers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/NyTobaccoRetailer' }
+              example:
+                count: 1
+                source:
+                  name: NYS Department of Taxation - Registered Retail Dealers of Cigarettes, Tobacco and Vapor Products
+                  url: https://data.ny.gov/Government-Finance/Registered-Retail-Dealers-of-Cigarettes-and-Tobacc/55xf-9jat
+                  dataset: data.ny.gov/55xf-9jat
+                data:
+                  - businessName: LANGFIELD FOOD & MEAT MARKET
+                    legalName: AMAR SALEH MOHAMED
+                    dbaName: LANGFIELD FOOD & MEAT MARKET
+                    sellsCigarettesTobacco: true
+                    sellsVaporProducts: false
+                    address: 313 WESTON AVE
+                    city: BUFFALO
+                    state: NY
+                    zipCode: '14215'
+                    latitude: 42.92834
+                    longitude: -78.80232
+                    registrationId: '010684061'
+                    locationSequence: '0'
+                    suspensionStart: null
+                    suspensionEnd: null
+                    source: data.ny.gov/55xf-9jat
+                    currentlySuspended: false
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/ny-retail-food:
+    get:
+      tags: [New York State]
+      operationId: getNyRetailFood
+      summary: New York licensed retail food stores
+      description: |
+        Licensed grocery, convenience, deli and specialty food stores in New York State with owner entity,
+        establishment type codes and square footage. Source - data.ny.gov dataset 9a8c-vfzj.
+      parameters:
+        - name: county
+          in: query
+          description: County name (with or without the word County), e.g. Cattaraugus
+          schema: { type: string, maxLength: 40, example: Cattaraugus }
+        - name: city
+          in: query
+          description: City (case-insensitive exact match)
+          schema: { type: string, maxLength: 80, example: Olean }
+        - name: zip
+          in: query
+          description: 5-digit ZIP code
+          schema: { type: string, pattern: '^[0-9]{5}$', example: '14760' }
+        - name: minSqFt
+          in: query
+          description: Minimum store square footage
+          schema: { type: number, minimum: 0, example: 5000 }
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Matching stores
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/NyFoodStore' }
+              example:
+                count: 1
+                source:
+                  name: NYS Department of Agriculture & Markets - Retail Food Stores
+                  url: https://data.ny.gov/Economic-Development/Retail-Food-Stores/9a8c-vfzj
+                  dataset: data.ny.gov/9a8c-vfzj
+                data:
+                  - businessName: BJS WHOLESALE CLUB 302
+                    ownerEntityName: BJS WHOLESALE CLUB INC
+                    dbaName: BJS WHOLESALE CLUB 302
+                    licenseNumber: '040006'
+                    establishmentTypeCodes: [A, C]
+                    squareFootage: 68000
+                    streetAddress: 1899 CINEMA DR
+                    addressLine2: null
+                    city: OLEAN
+                    state: NY
+                    zipCode: '14760'
+                    county: CATTARAUGUS
+                    latitude: null
+                    longitude: null
+                    operationType: Store
+                    source: data.ny.gov/9a8c-vfzj
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /v1/ny-lottery:
+    get:
+      tags: [New York State]
+      operationId: getNyLottery
+      summary: New York lottery retailers ranked by sales
+      description: |
+        Default (mode=storeTotals) - one row per lottery retailer with draw-game sales totals by game for the last
+        30 days, highest-selling stores first (data.ny.gov xyvi-fbb9). mode=retailers returns the plain retailer
+        directory with Quick Draw flag (data.ny.gov 2vvn-pdyi).
+      parameters:
+        - name: city
+          in: query
+          description: City (case-insensitive exact match), e.g. Olean
+          schema: { type: string, maxLength: 80, example: Olean }
+        - name: zip
+          in: query
+          description: 5-digit ZIP code
+          schema: { type: string, pattern: '^[0-9]{5}$', example: '14760' }
+        - name: mode
+          in: query
+          description: storeTotals (default, 30-day sales ranking) or retailers (directory only)
+          schema: { type: string, enum: [storeTotals, retailers], default: storeTotals }
+        - $ref: '#/components/parameters/limit'
+      responses:
+        '200':
+          description: Matching retailers
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/Envelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: array
+                        items: { $ref: '#/components/schemas/NyLotteryRetailer' }
+              example:
+                count: 1
+                source:
+                  name: New York State Gaming Commission - Lottery Retailers / Daily Retailer Sales by Game
+                  url: https://data.ny.gov/Government-Finance/Lottery-Daily-Retailer-Sales-By-Game-Beginning-20/xyvi-fbb9
+                  dataset: data.ny.gov/xyvi-fbb9
+                data:
+                  - businessName: OLEAN FOOD MARKET
+                    retailerId: '115620'
+                    businessType: SUPERMARKETS
+                    chainCode: null
+                    streetAddress: 111 EAST GREEN ST
+                    city: OLEAN
+                    state: NY
+                    zipCode: '14760'
+                    periodStart: '2026-11-13'
+                    periodEnd: '2026-12-10'
+                    daysReported: 28
+                    drawGameSalesUsd: 19020.5
+                    quickDrawSalesUsd: 2381
+                    salesByGameUsd:
+                      numbersMidday: 1130.5
+                      numbersEvening: 1611.5
+                      win4Midday: 1929.5
+                      win4Evening: 1403
+                      take5Midday: 1115
+                      take5Evening: 2183
+                      pick10: 357
+                      lotto: 662
+                      megaMillions: 3225
+                      megaplier: 0
+                      justTheJackpot: 0
+                      powerball: 1934
+                      powerPlay: 356
+                      doublePlay: 177
+                      cash4Life: 0
+                      millionaireForLife: 555
+                      quickDraw: 1236
+                      quickDrawExtra: 1145
+                      moneyDots: 1
+                    instantGamesPaidUsd: 40031
+                    instantGamesSettlementsUsd: 43200
+                    drawPaidUsd: 12076
+                    latitude: null
+                    longitude: null
+                    source: data.ny.gov/xyvi-fbb9
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    RapidAPIKey:
+      type: apiKey
+      in: header
+      name: X-RapidAPI-Key
+      description: Your RapidAPI key (added automatically by RapidAPI code snippets)
+  parameters:
+    limit:
+      name: limit
+      in: query
+      description: Max records to return (1-250, default 25)
+      schema: { type: integer, minimum: 1, maximum: 250, default: 25 }
+  responses:
+    BadRequest:
+      description: Invalid query parameter
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { status: 400, message: '"zip" must be a 5-digit ZIP code' } }
+    Unauthorized:
+      description: Request did not come through RapidAPI
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { status: 401, message: Unauthorized - call this API through RapidAPI } }
+    Unavailable:
+      description: Upstream government data portal temporarily unavailable - retry shortly
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+          example: { error: { status: 503, message: Upstream data source unavailable (HTTP 503). Please retry shortly. } }
+  schemas:
+    Health:
+      type: object
+      properties:
+        status: { type: string, example: ok }
+        endpoints:
+          type: array
+          items:
+            type: object
+            properties:
+              path: { type: string }
+              summary: { type: string }
+              params: { type: array, items: { type: string } }
+    Source:
+      type: object
+      properties:
+        name: { type: string }
+        url: { type: string, format: uri }
+        dataset: { type: string }
+    Envelope:
+      type: object
+      required: [count, source, data]
+      properties:
+        count: { type: integer, description: Number of records in data }
+        source: { $ref: '#/components/schemas/Source' }
+        data: { type: array, items: { type: object } }
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            status: { type: integer }
+            message: { type: string }
+    TexasBar:
+      type: object
+      properties:
+        locationName: { type: string, nullable: true }
+        taxpayerName: { type: string, nullable: true }
+        tabcPermitNumber: { type: string, nullable: true }
+        reportingPeriodEnd: { type: string, format: date, nullable: true }
+        totalReceipts: { type: number, nullable: true }
+        liquorReceipts: { type: number, nullable: true }
+        wineReceipts: { type: number, nullable: true }
+        beerReceipts: { type: number, nullable: true }
+        coverChargeReceipts: { type: number, nullable: true }
+        locationAddress: { type: string, nullable: true }
+        locationCity: { type: string, nullable: true }
+        locationState: { type: string, nullable: true }
+        locationZip: { type: string, nullable: true }
+        locationCounty: { type: string, nullable: true }
+        insideCityLimits: { type: boolean }
+        locationOpenedDate: { type: string, format: date, nullable: true }
+        taxpayerNumber: { type: string, nullable: true }
+        locationNumber: { type: string, nullable: true }
+        taxpayerAddress: { type: string, nullable: true }
+        taxpayerCity: { type: string, nullable: true }
+        taxpayerState: { type: string, nullable: true }
+        taxpayerZip: { type: string, nullable: true }
+        source: { type: string }
+    Violation:
+      type: object
+      properties:
+        code: { type: string }
+        description: { type: string, nullable: true }
+        critical: { type: boolean }
+    NycRestaurant:
+      type: object
+      properties:
+        restaurantName: { type: string, nullable: true }
+        camis: { type: string, nullable: true }
+        phone: { type: string, nullable: true }
+        cuisine: { type: string, nullable: true }
+        borough: { type: string, nullable: true }
+        address: { type: string, nullable: true }
+        zipCode: { type: string, nullable: true }
+        inspectionDate: { type: string, format: date, nullable: true }
+        notYetInspected: { type: boolean }
+        inspectionType: { type: string, nullable: true }
+        action: { type: string, nullable: true }
+        score: { type: number, nullable: true }
+        grade: { type: string, nullable: true }
+        gradeDate: { type: string, format: date, nullable: true }
+        criticalViolationCount: { type: integer }
+        violationCount: { type: integer }
+        violations: { type: array, items: { $ref: '#/components/schemas/Violation' } }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        bbl: { type: string, nullable: true }
+        bin: { type: string, nullable: true }
+        communityBoard: { type: string, nullable: true }
+        councilDistrict: { type: string, nullable: true }
+        recordDate: { type: string, format: date, nullable: true }
+        source: { type: string }
+    NyTobaccoRetailer:
+      type: object
+      properties:
+        businessName: { type: string, nullable: true }
+        legalName: { type: string, nullable: true }
+        dbaName: { type: string, nullable: true }
+        sellsCigarettesTobacco: { type: boolean }
+        sellsVaporProducts: { type: boolean }
+        address: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        state: { type: string, nullable: true }
+        zipCode: { type: string, nullable: true }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        registrationId: { type: string, nullable: true }
+        locationSequence: { type: string, nullable: true }
+        suspensionStart: { type: string, format: date, nullable: true }
+        suspensionEnd: { type: string, format: date, nullable: true }
+        currentlySuspended: { type: boolean }
+        source: { type: string }
+    NyFoodStore:
+      type: object
+      properties:
+        businessName: { type: string, nullable: true }
+        ownerEntityName: { type: string, nullable: true }
+        dbaName: { type: string, nullable: true }
+        licenseNumber: { type: string, nullable: true }
+        establishmentTypeCodes: { type: array, items: { type: string } }
+        squareFootage: { type: number, nullable: true }
+        streetAddress: { type: string, nullable: true }
+        addressLine2: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        state: { type: string, nullable: true }
+        zipCode: { type: string, nullable: true }
+        county: { type: string, nullable: true }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        operationType: { type: string, nullable: true }
+        source: { type: string }
+    NyLotteryRetailer:
+      type: object
+      properties:
+        businessName: { type: string, nullable: true }
+        retailerId: { type: string, nullable: true }
+        businessType: { type: string, nullable: true, description: storeTotals mode only }
+        chainCode: { type: string, nullable: true }
+        streetAddress: { type: string, nullable: true }
+        city: { type: string, nullable: true }
+        state: { type: string }
+        zipCode: { type: string, nullable: true }
+        periodStart: { type: string, format: date, nullable: true }
+        periodEnd: { type: string, format: date, nullable: true }
+        daysReported: { type: integer }
+        drawGameSalesUsd: { type: number }
+        quickDrawSalesUsd: { type: number }
+        salesByGameUsd:
+          type: object
+          additionalProperties: { type: number }
+        instantGamesPaidUsd: { type: number }
+        instantGamesSettlementsUsd: { type: number }
+        drawPaidUsd: { type: number }
+        quickDrawRetailer: { type: boolean, description: retailers mode only }
+        latitude: { type: number, nullable: true }
+        longitude: { type: number, nullable: true }
+        source: { type: string }

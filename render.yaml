@@ -1,0 +1,15 @@
+# Render Blueprint - free web service (New + > Blueprint > pick this repo)
+services:
+  - type: web
+    name: us-public-records-api
+    runtime: node
+    plan: free
+    buildCommand: npm install --omit=dev
+    startCommand: node server.js
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: RAPIDAPI_PROXY_SECRET
+        sync: false   # paste the value from RapidAPI Studio in the Render dashboard

@@ -1,0 +1,17 @@
+{
+  "name": "us-public-records-api",
+  "version": "1.0.0",
+  "description": "REST API for US public business records: Texas bar alcohol sales, NYC restaurant inspections, NY tobacco/vape retailers, NY retail food stores, NY lottery retailer sales.",
+  "type": "module",
+  "main": "server.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check socrata.js"
+  },
+  "license": "UNLICENSED",
+  "private": true,
+  "dependencies": {}
+}
